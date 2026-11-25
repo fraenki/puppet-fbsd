@@ -163,6 +163,20 @@ This sets `cloned_interfaces` to `lagg0 vlan10`, `ifconfig_lagg0="laggproto fail
 
 The VLAN tag and parent go to `create_args_<vlan>`, the address to `ifconfig_<vlan>`. When the `fbsd` class is declared, `cloned_interfaces` is ordered so that a lagg is created before a VLAN on it and a VLAN before a bridge that uses it.
 
+Protocol settings such as the hash layers or the LACP timeout go into `options`:
+
+```puppet
+fbsd::lagg { 'lagg0':
+  members   => ['em0', 'em1'],
+  laggproto => 'lacp',
+  ipaddress => '192.0.2.10',
+  netmask   => 24,
+  options   => ['lagghash l2,l3,l4', 'lacp_fast_timeout'],
+}
+```
+
+This sets `ifconfig_lagg0="laggproto lacp laggport em0 laggport em1 inet 192.0.2.10/24 lagghash l2,l3,l4 lacp_fast_timeout up"`.
+
 Addresses use slash notation for both `inet` and `inet6`. `fbsd::interface` also takes `method => 'dhcp'`, `mtu`, `options`, `onboot => false` (`NOAUTO`), `aliases` and `ipv6_auto` for `inet6 accept_rtadv`. Interface names are translated for the variable name, where `.`, `-`, `/` and `+` become `_` (`em0.102` becomes `ifconfig_em0_102`), while `vlandev`, `laggport`, `addm` and `cloned_interfaces` keep the real name.
 
 Changes are applied right away with `service netif restart <interface>` for each changed interface, followed by a single `service routing restart`. A VLAN or bridge is restarted as well when Puppet restarts the lagg, VLAN or bridge it is attached to. Interfaces with `onboot => false` are not restarted. With `ensure => absent`, the interface is stopped before its variables are removed. Restarting the interface that carries the connection to the Puppet server interrupts the connection until the interface is up again. To only write the variables, set `apply => false` on the defined types and `apply_routing => false` on the `fbsd` class.

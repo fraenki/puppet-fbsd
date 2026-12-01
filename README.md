@@ -103,6 +103,7 @@ rc.conf(5) variables can be managed via the `rc_settings` parameter or directly 
 class { 'fbsd':
   rc_settings => {
     'cloned_interfaces' => 'bridge0',
+    'gateway_enable'    => { 'ensure' => 'absent' },
     'ifconfig_bridge0'  => 'addm em0 addm em1 up',
     'syslogd_flags'     => '-ss',
   },
@@ -154,6 +155,10 @@ fbsd::route { 'to_dmz':
   gateway => '192.0.2.1',
 }
 
+fbsd::interface { 'em2':
+  ensure => absent,
+}
+
 class { 'fbsd':
   defaultrouter => '192.0.2.1',
 }
@@ -195,6 +200,10 @@ fbsd::service { 'ntpd':
 ~> service { 'ntpd':
   ensure => running,
 }
+
+fbsd::service { 'sendmail':
+  ensure => absent,
+}
 ```
 
 This creates `/etc/rc.conf.d/ntpd` with `ntpd_enable="YES"` and `ntpd_sync_on_start="YES"` and restarts ntpd when a variable changes.
@@ -214,6 +223,10 @@ fbsd::kld { 'if_bridge':
     'net.link.bridge.pfil_member' => 1,
   },
 }
+
+fbsd::kld { 'fusefs':
+  ensure => absent,
+}
 ```
 
 The module is added to `kld_list` in `/etc/rc.conf` with `sysrc kld_list+=if_bridge`. It is loaded right away with `kldload -n` unless it is already loaded (`load => false` disables this). The sysctl variables go to `/etc/sysctl.kld.d/if_bridge.conf`, which is applied at boot right after the module is loaded, and are also set in the running kernel. `/etc/sysctl.conf` may be processed before the module is loaded (see BUGS in sysctl.conf(5)).
@@ -229,6 +242,7 @@ class { 'fbsd':
   sysctls => {
     'kern.logsigexit'                           => 0,
     'kern.ipc.somaxconn@/etc/sysctl.conf.local' => 1024,
+    'net.inet.tcp.blackhole'                    => { 'ensure' => 'absent' },
   },
 }
 ```
@@ -254,6 +268,10 @@ fbsd::loader_conf { 'zfs':
     'vfs.zfs.arc.max' => '8G',
   },
 }
+
+fbsd::loader_conf { 'splash':
+  ensure => absent,
+}
 ```
 
 This creates `/boot/loader.conf.d/zfs.conf` with `vfs.zfs.arc.max="8G"`. The file is managed completely, settings missing from `settings` are removed.
@@ -265,6 +283,7 @@ class { 'fbsd':
   loader_settings => {
     'autoboot_delay'                         => 3,
     'cryptodev_load@/boot/loader.conf.local' => true,
+    'vesa_load'                              => { 'ensure' => 'absent' },
   },
 }
 ```
@@ -278,6 +297,7 @@ periodic(8) runs the daily, weekly, monthly and security maintenance scripts of 
 ```puppet
 class { 'fbsd':
   periodic_settings => {
+    'daily_clean_tmps_enable'           => { 'ensure' => 'absent' },
     'daily_output'                      => '/var/log/daily.log',
     'daily_scrub_zfs_default_threshold' => 30,
     'daily_scrub_zfs_enable'            => 'YES',

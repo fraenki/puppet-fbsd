@@ -856,8 +856,9 @@ Default value: `{}`
 
 ### <a name="fbsd--vlan"></a>`fbsd::vlan`
 
-Adds the VLAN to `cloned_interfaces`, sets `create_args_<vlan>` with tag and
-parent and writes the address in `ifconfig_<vlan>`.
+Adds the VLAN to `vlans_<vlandev>`, sets `create_args_<vlan>` with the tag and
+writes the address in `ifconfig_<vlan>`. rc.d/netif creates the VLAN after it
+has configured the parent.
 
 #### Examples
 
@@ -900,7 +901,9 @@ The 802.1Q VLAN tag.
 
 Data type: `String[1]`
 
-The parent interface the VLAN is attached to.
+The parent interface the VLAN is attached to. It must be configured and up,
+e.g. a lagg or an interface managed by fbsd::interface with
+`method => 'manual'`.
 
 ##### <a name="-fbsd--vlan--ensure"></a>`ensure`
 
@@ -978,11 +981,13 @@ Default value: `true`
 
 Data type: `Boolean`
 
-Run `service netif restart <vlan>` and `service routing restart` when a
-variable changes or when Puppet restarts a lagg, VLAN or bridge given as
-`vlandev`. Not done for a VLAN with `onboot => false`. With
-`ensure => absent`, the VLAN is stopped with `service netif stop` before
-its variables are removed.
+Apply changes to the running system, followed by `service routing restart`.
+A change of `vlan_id`, `vlandev` or `pcp` destroys and recreates the VLAN and
+starts it with `service netif start <vlan>`; a change of the addressing runs
+`service netif restart <vlan>`, as does a restart of a lagg, VLAN or bridge
+given as `vlandev`. Not done for a VLAN with `onboot => false`. With
+`ensure => absent`, the VLAN is stopped with `service netif stop` and
+destroyed before its variables are removed.
 
 Default value: `true`
 

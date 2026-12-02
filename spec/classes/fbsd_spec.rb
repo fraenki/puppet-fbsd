@@ -86,8 +86,9 @@ describe 'fbsd' do
         it { is_expected.to contain_fbsd_sysrc('defaultrouter').with_value('192.0.2.1') }
         it { is_expected.to contain_fbsd_sysrc('ipv6_defaultrouter').with_value('2001:db8::1') }
 
-        it { is_expected.to contain_fbsd__lagg('lagg0').that_comes_before('Fbsd::Vlan[vlan10]') }
-        it { is_expected.to contain_fbsd__vlan('vlan10').that_comes_before('Fbsd::Bridge[bridge0]') }
+        it { is_expected.to contain_fbsd__lagg('lagg0').that_comes_before('Fbsd::Bridge[bridge0]') }
+        it { is_expected.to contain_fbsd_sysrc('vlans_lagg0+vlan10@/etc/rc.conf').with_ensure('present') }
+        it { is_expected.to contain_fbsd_sysrc('create_args_vlan10@/etc/rc.conf').with_value('vlan 10') }
 
         it { is_expected.to contain_fbsd_sysrc('defaultrouter').that_notifies('Exec[fbsd routing restart]') }
         it { is_expected.to contain_fbsd_sysrc('ipv6_defaultrouter').that_notifies('Exec[fbsd routing restart]') }

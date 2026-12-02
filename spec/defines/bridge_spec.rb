@@ -25,6 +25,7 @@ describe 'fbsd::bridge' do
 
         it { is_expected.to compile.with_all_deps }
         it { is_expected.to contain_exec('fbsd netif restart vlan10').that_notifies('Exec[fbsd netif restart bridge0]') }
+        it { is_expected.to contain_fbsd_sysrc('vlans_em1+vlan10@/etc/rc.conf').with_ensure('present') }
       end
 
       context 'with apply false' do

@@ -1,12 +1,15 @@
 # @summary Manage a FreeBSD VLAN interface via rc.conf(5)
 #
-# Adds the VLAN to `cloned_interfaces`, sets `create_args_<vlan>` with tag and
-# parent and writes the address in `ifconfig_<vlan>`.
+# Adds the VLAN to `vlans_<vlandev>`, sets `create_args_<vlan>` with the tag and
+# writes the address in `ifconfig_<vlan>`. rc.d/netif creates the VLAN after it
+# has configured the parent.
 #
 # @param vlan_id
 #   The 802.1Q VLAN tag.
 # @param vlandev
-#   The parent interface the VLAN is attached to.
+#   The parent interface the VLAN is attached to. It must be configured and up,
+#   e.g. a lagg or an interface managed by fbsd::interface with
+#   `method => 'manual'`.
 # @param ensure
 #   Whether the variables should be present or absent.
 # @param pcp
@@ -26,11 +29,13 @@
 # @param onboot
 #   When false, the interface is configured but not started at boot (`NOAUTO`).
 # @param apply
-#   Run `service netif restart <vlan>` and `service routing restart` when a
-#   variable changes or when Puppet restarts a lagg, VLAN or bridge given as
-#   `vlandev`. Not done for a VLAN with `onboot => false`. With
-#   `ensure => absent`, the VLAN is stopped with `service netif stop` before
-#   its variables are removed.
+#   Apply changes to the running system, followed by `service routing restart`.
+#   A change of `vlan_id`, `vlandev` or `pcp` destroys and recreates the VLAN and
+#   starts it with `service netif start <vlan>`; a change of the addressing runs
+#   `service netif restart <vlan>`, as does a restart of a lagg, VLAN or bridge
+#   given as `vlandev`. Not done for a VLAN with `onboot => false`. With
+#   `ensure => absent`, the VLAN is stopped with `service netif stop` and
+#   destroyed before its variables are removed.
 # @param target
 #   The rc.conf(5) style file that contains the variables.
 #
@@ -57,16 +62,22 @@ define fbsd::vlan (
   Boolean                                                $apply     = true,
   Stdlib::Absolutepath                                   $target    = '/etc/rc.conf',
 ) {
-  $var = regsubst($name, '[./+-]', '_', 'G')
-  $create_args = $pcp ? {
-    undef   => "vlan ${vlan_id} vlandev ${vlandev}",
-    default => "vlan ${vlan_id} vlandev ${vlandev} vlanpcp ${pcp}",
+  # rc.d/netif names a numeric vlans_<parent> entry <parent>.<tag>.
+  if $name =~ /\A[0-9]+\z/ {
+    fail("fbsd::vlan: '${name}' must not be numeric")
   }
-  $clone = "cloned_interfaces+${name}@${target}"
+
+  $var = regsubst($name, '[./+-]', '_', 'G')
+  $parent_var = regsubst($vlandev, '[./+-]', '_', 'G')
+  $create_args = $pcp ? {
+    undef   => "vlan ${vlan_id}",
+    default => "vlan ${vlan_id} vlanpcp ${pcp}",
+  }
+  $child = "vlans_${parent_var}+${name}@${target}"
   $create = "create_args_${var}@${target}"
   $ifconfig = "ifconfig_${var}@${target}"
 
-  fbsd_sysrc { $clone:
+  fbsd_sysrc { $child:
     ensure => $ensure,
   }
 
@@ -85,20 +96,43 @@ define fbsd::vlan (
   }
 
   if $apply {
-    $variables = Fbsd_sysrc[$clone, $create, $ifconfig]
+    $variables = Fbsd_sysrc[$child, $create, $ifconfig]
 
     if $ensure == 'absent' {
       include fbsd::routing
 
-      # Stops and destroys the VLAN while its configuration still exists.
+      # Stops the VLAN while its configuration still exists.
       exec { "fbsd netif stop ${name}":
         command => "/usr/sbin/service netif stop ${name}",
         onlyif  => "/usr/sbin/sysrc -c -f ${target} ifconfig_${var}",
         before  => $variables,
       }
+
+      exec { "fbsd vlan destroy ${name}":
+        command => "/sbin/ifconfig ${name} destroy",
+        onlyif  => "/sbin/ifconfig ${name}",
+        require => Exec["fbsd netif stop ${name}"],
+        before  => $variables,
+      }
       $variables ~> Exec['fbsd routing restart']
     } elsif $onboot {
       include fbsd::routing
+
+      # A vlan<N> name is created directly, any other name is created as vlan and
+      # renamed afterwards.
+      $create_cmd = $name ? {
+        /\Avlan[0-9]+\z/ => "/sbin/ifconfig ${name} create vlandev ${vlandev} ${create_args} up",
+        default          => "i=\$(/sbin/ifconfig vlan create vlandev ${vlandev} ${create_args}) && /sbin/ifconfig \"\$i\" name ${name} && /sbin/ifconfig ${name} up",
+      }
+
+      exec { "fbsd vlan recreate ${name}":
+        command     => "/sbin/ifconfig ${name} > /dev/null 2>&1 && /sbin/ifconfig ${name} destroy; ${create_cmd} && /usr/sbin/service netif start ${name}",
+        provider    => 'shell',
+        refreshonly => true,
+        notify      => Exec["fbsd netif restart ${name}"],
+      }
+      Fbsd_sysrc[$child, $create] ~> Exec["fbsd vlan recreate ${name}"]
+      Fbsd_sysrc[$ifconfig] -> Exec["fbsd vlan recreate ${name}"]
 
       exec { "fbsd netif restart ${name}":
         command     => "/usr/sbin/service netif restart ${name}",
@@ -106,10 +140,10 @@ define fbsd::vlan (
         tag         => 'fbsd_netif_clone',
         notify      => Exec['fbsd routing restart'],
       }
-      $variables ~> Exec["fbsd netif restart ${name}"]
+      Fbsd_sysrc[$ifconfig] ~> Exec["fbsd netif restart ${name}"]
 
-      # Destroying a cloned parent detaches the VLAN, netif start does not
-      # attach an existing VLAN again.
+      # Restarting a cloned parent recreates the VLAN. The VLAN's restart exec runs
+      # afterwards and triggers the restart of bridges that use the VLAN.
       Exec <| title == "fbsd netif restart ${vlandev}" and tag == 'fbsd_netif_clone' |> ~> Exec["fbsd netif restart ${name}"]
     }
   }

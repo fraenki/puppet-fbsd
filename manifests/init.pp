@@ -230,6 +230,6 @@ class fbsd (
     }
   }
 
-  # cloned_interfaces lists parents before dependents: lagg -> vlan -> bridge.
-  Fbsd::Lagg <| |> -> Fbsd::Vlan <| |> -> Fbsd::Bridge <| |>
+  # cloned_interfaces lists a lagg before a bridge that may use it as member.
+  Fbsd::Lagg <| |> -> Fbsd::Bridge <| |>
 }

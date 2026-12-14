@@ -14,7 +14,6 @@
     - [Managing sysctl variables](#managing-sysctl-variables)
     - [Managing loader.conf](#managing-loaderconf)
     - [Managing periodic.conf](#managing-periodicconf)
-    - [Using types directly](#using-types-directly)
     - [Importing an existing configuration](#importing-an-existing-configuration)
 1. [Limitations](#limitations)
 1. [Reference](#reference)
@@ -110,6 +109,12 @@ class { 'fbsd':
 }
 ```
 
+```puppet
+fbsd_sysrc { 'clear_tmp_enable':
+  value => 'YES',
+}
+```
+
 `fbsd_sysrc` uses sysrc(8) to read (`-F`, `-n`), set (`name=value`) and remove (`-x`) a variable.
 
 The title has the form `name` or `name@target`. Without a target, the variable is managed in `/etc/rc.conf`. Use a target for host-specific values in `/etc/rc.conf.local` or for other files with the same syntax:
@@ -119,6 +124,11 @@ class { 'fbsd':
   rc_settings => {
     'hostname@/etc/rc.conf.local' => 'node1.example.com',
   },
+}
+
+fbsd_sysrc { 'sshd_flags@/etc/rc.conf.d/sshd':
+  ensure => present,
+  value  => '-4',
 }
 ```
 
@@ -286,6 +296,10 @@ class { 'fbsd':
     'vesa_load'                              => { 'ensure' => 'absent' },
   },
 }
+
+fbsd_loader { 'beastie_disable':
+  value => 'YES',
+}
 ```
 
 The loader reads `/boot/loader.conf`, then the drop-in files in `/boot/loader.conf.d`, then `/boot/loader.conf.local`. Changes take effect on the next boot.
@@ -314,27 +328,6 @@ class { 'fbsd':
 Without a target in the title, the variable is managed in `/etc/periodic.conf`. periodic(8) also reads `/etc/periodic.conf.local` and `/usr/local/etc/periodic.conf`, which can be used as target, e.g. `daily_output@/etc/periodic.conf.local`.
 
 Scripts installed by packages are switched on and off the same way. Custom scripts can be deployed with a `file` resource: periodic(8) runs every executable file in the directory, see periodic(8) for the exit codes. The schedule itself lives in `/etc/crontab` and is out of scope of this module.
-
-### Using types directly
-
-All types and defined types can be used without the `fbsd` class:
-
-```puppet
-fbsd_sysrc { 'sshd_flags@/etc/rc.conf.d/sshd':
-  ensure => present,
-  value  => '-4',
-}
-
-fbsd_sysctl { 'net.inet.tcp.blackhole':
-  value => 2,
-}
-
-fbsd_loader { 'autoboot_delay':
-  ensure => absent,
-}
-```
-
-The types autorequire a `file` resource for the target file and its directory, e.g. `File['/etc/rc.conf.d/sshd']`.
 
 ### Importing an existing configuration
 
